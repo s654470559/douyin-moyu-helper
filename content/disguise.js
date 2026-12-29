@@ -15,7 +15,21 @@
   } = cfgApi;
 
   const BOOT_VEIL_ID = 'moyu-boot-veil';
-  const BOOT_FLAG_KEY = 'moyu_active_boot';
+
+  function loadStoredConfig() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return normalizeConfig(raw ? JSON.parse(raw) : null);
+    } catch (_) {
+      return normalizeConfig();
+    }
+  }
+
+  function persistConfig(next) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch (_) {}
+  }
 
   function showBootVeil() {
     if (document.getElementById(BOOT_VEIL_ID)) return;
@@ -30,18 +44,11 @@
     document.getElementById(BOOT_VEIL_ID)?.remove();
   }
 
-  function syncBootFlag(active) {
-    try {
-      localStorage.setItem(BOOT_FLAG_KEY, active ? '1' : '0');
-    } catch (_) {}
+  let config = loadStoredConfig();
+  // At document_start, synchronously cover page with solid white veil if disguise is active.
+  if (config.enabled || config.bossMode) {
+    showBootVeil();
   }
-
-  // At document_start, synchronously cover page with solid white veil if disguise was active.
-  try {
-    if (localStorage.getItem(BOOT_FLAG_KEY) === '1') {
-      showBootVeil();
-    }
-  } catch (_) {}
 
   const CODE_FILES = {
     'token-refresh.ts': [
@@ -146,7 +153,6 @@
     ],
   };
 
-  let config = normalizeConfig();
   let activeFile = 'token-refresh.ts';
   let host = null;
   let shadow = null;
@@ -164,11 +170,7 @@
 
   function saveConfig(patch) {
     config = normalizeConfig({ ...config, ...patch });
-    try {
-      chrome.storage.local.set({ [STORAGE_KEY]: config });
-    } catch (_) {
-      // Ignore if extension context invalidated after reload.
-    }
+    persistConfig(config);
     render();
   }
 
@@ -570,10 +572,6 @@
           font-size: 11px; padding: 2px 7px; border-radius: 4px; cursor: pointer;
         }
         .pip-btn:hover { background: rgba(255,255,255,0.28); }
-        .pip-box.hover-stealth:not(:hover) {
-          opacity: var(--stealth-dim, 0.12) !important;
-          filter: blur(1.5px) var(--pip-gray, grayscale(0%)) !important;
-        }
       </style>
       <div id="moyu-shell" class="shell"></div>
       <div id="moyu-pip" class="pip-box hidden">
@@ -744,7 +742,6 @@
     const showPip = config.enabled && !config.bossMode;
 
     pip.classList.toggle('hidden', !showPip);
-    pip.classList.toggle('hover-stealth', config.hoverReveal);
     pip.style.bottom = `${getBottomOffset()}px`;
     pip.style.width = `${w}px`;
     if (canvas) {
@@ -756,10 +753,7 @@
       canvas.style.height = `${h}px`;
     }
     pip.style.opacity = String(config.opacity);
-    const grayFilter = config.grayscale ? 'grayscale(100%) contrast(0.86)' : 'grayscale(0%)';
-    pip.style.filter = grayFilter;
-    pip.style.setProperty('--pip-gray', grayFilter);
-    pip.style.setProperty('--stealth-dim', String(Math.min(config.opacity, 0.14)));
+    pip.style.filter = config.grayscale ? 'grayscale(100%) contrast(0.86)' : 'none';
     title.textContent = config.theme === 'doc' ? '架构图预览 · RFC-108' : 'PREVIEW · localhost:5173';
     updateStatusBadge();
   }
@@ -807,7 +801,6 @@
 
   function render() {
     const active = config.enabled || config.bossMode;
-    syncBootFlag(active);
     if (!active) {
       stopCanvasLoop();
       if (host) host.style.display = 'none';
@@ -998,29 +991,33 @@
     true
   );
 
-  window.addEventListener('blur', () => {
-    if (config.enabled && config.blurBoss && !config.bossMode) {
-      pauseAndMuteAll();
-      saveConfig({ bossMode: true });
-    }
-  });
-
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => render(), { once: true });
+  } else {
+    render();
   }
 
-  chrome.storage.local.get([STORAGE_KEY], (res) => {
-    config = normalizeConfig(res[STORAGE_KEY]);
-    render();
-  });
-
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !changes[STORAGE_KEY]) return;
-    const next = normalizeConfig(changes[STORAGE_KEY].newValue);
-    if (next.bossMode && !config.bossMode) {
-      pauseAndMuteAll();
-    }
+  window.addEventListener('storage', (e) => {
+    if (e.key !== STORAGE_KEY) return;
+    const next = loadStoredConfig();
+    if (next.bossMode && !config.bossMode) pauseAndMuteAll();
     config = next;
     render();
   });
+
+  if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
+    chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.type === 'moyu:get-config') {
+        sendResponse({ config });
+      } else if (msg.type === 'moyu:set-config') {
+        const next = normalizeConfig({ ...config, ...(msg.patch || {}) });
+        if (next.bossMode && !config.bossMode) pauseAndMuteAll();
+        config = next;
+        persistConfig(config);
+        render();
+        sendResponse({ config });
+      }
+    });
+  }
 })();

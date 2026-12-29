@@ -6,15 +6,45 @@
   const opacityRange = document.getElementById('opacity-range');
   const opacityVal = document.getElementById('opacity-val');
   const chkGrayscale = document.getElementById('chk-grayscale');
-  const chkHover = document.getElementById('chk-hover');
-  const chkBlur = document.getElementById('chk-blur');
 
-  let config = normalizeConfig();
+  function readLocal() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return normalizeConfig(raw ? JSON.parse(raw) : null);
+    } catch (_) {
+      return normalizeConfig();
+    }
+  }
+
+  function writeLocal(next) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch (_) {}
+  }
+
+  let config = readLocal();
+
+  function sendToActiveTab(message, onReply) {
+    if (typeof chrome === 'undefined' || !chrome.tabs?.query) return;
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tabId = tabs?.[0]?.id;
+      if (!tabId) return;
+      chrome.tabs.sendMessage(tabId, message, (res) => {
+        if (chrome.runtime?.lastError || !res?.config) return;
+        onReply?.(res.config);
+      });
+    });
+  }
 
   function save(patch) {
     config = normalizeConfig({ ...config, ...patch });
-    chrome.storage.local.set({ [STORAGE_KEY]: config });
+    writeLocal(config);
     syncUI();
+    sendToActiveTab({ type: 'moyu:set-config', patch }, (remoteCfg) => {
+      config = normalizeConfig(remoteCfg);
+      writeLocal(config);
+      syncUI();
+    });
   }
 
   function syncUI() {
@@ -34,8 +64,6 @@
     opacityRange.value = String(pct);
     opacityVal.textContent = `${pct}%`;
     chkGrayscale.checked = config.grayscale;
-    chkHover.checked = config.hoverReveal;
-    chkBlur.checked = config.blurBoss;
   }
 
   btnEnabled.addEventListener('click', () => save({ enabled: !config.enabled, bossMode: false }));
@@ -56,11 +84,11 @@
   });
 
   chkGrayscale.addEventListener('change', () => save({ grayscale: chkGrayscale.checked }));
-  chkHover.addEventListener('change', () => save({ hoverReveal: chkHover.checked }));
-  chkBlur.addEventListener('change', () => save({ blurBoss: chkBlur.checked }));
 
-  chrome.storage.local.get([STORAGE_KEY], (res) => {
-    config = normalizeConfig(res[STORAGE_KEY]);
+  syncUI();
+  sendToActiveTab({ type: 'moyu:get-config' }, (remoteCfg) => {
+    config = normalizeConfig(remoteCfg);
+    writeLocal(config);
     syncUI();
   });
 })();

@@ -8,8 +8,6 @@
         size: 'md',
         customWidth: null,
         customHeight: null,
-        hoverReveal: true,
-        blurBoss: true,
     });
 
     const SIZES = Object.freeze({
@@ -67,8 +65,6 @@
             size: Object.prototype.hasOwnProperty.call(SIZES, src.size) ? src.size : DEFAULT_CONFIG.size,
             customWidth: custom ? custom.w : null,
             customHeight: custom ? custom.h : null,
-            hoverReveal: typeof src.hoverReveal === 'boolean' ? src.hoverReveal : DEFAULT_CONFIG.hoverReveal,
-            blurBoss: typeof src.blurBoss === 'boolean' ? src.blurBoss : DEFAULT_CONFIG.blurBoss,
         };
     }
 

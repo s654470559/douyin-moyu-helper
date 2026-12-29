@@ -3,7 +3,6 @@
   "name": "抖音摸鱼助手",
   "version": "1.0.0",
   "description": "把抖音网页版伪装成 VS Code 或技术文档工作台，支持画中画镜像、透明度与灰度隐身、老板键一键保命。",
-  "permissions": ["storage"],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
