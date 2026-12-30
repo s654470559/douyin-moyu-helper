@@ -733,21 +733,27 @@
     return clampBox(baseW, baseH, maxW, maxH);
   }
 
+  function getCanvasMetrics() {
+    const { w, h } = getBoxSize();
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    return { w, h, pw: Math.round(w * dpr), ph: Math.round(h * dpr) };
+  }
+
   function applyPipStyle() {
     if (!shadow) return;
     const pip = shadow.getElementById('moyu-pip');
     const canvas = shadow.getElementById('moyu-canvas');
     const title = shadow.getElementById('moyu-pip-title');
-    const { w, h } = getBoxSize();
+    const { w, h, pw, ph } = getCanvasMetrics();
     const showPip = config.enabled && !config.bossMode;
 
     pip.classList.toggle('hidden', !showPip);
     pip.style.bottom = `${getBottomOffset()}px`;
     pip.style.width = `${w}px`;
     if (canvas) {
-      if (canvas.width !== w || canvas.height !== h) {
-        canvas.width = w;
-        canvas.height = h;
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
       }
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
@@ -771,15 +777,17 @@
         const canvas = shadow?.getElementById('moyu-canvas');
         const v = getActiveVideo();
         if (canvas && v && v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
-          const { w, h } = getBoxSize();
-          if (canvas.width !== w || canvas.height !== h) {
-            canvas.width = w;
-            canvas.height = h;
+          const { pw, ph } = getCanvasMetrics();
+          if (canvas.width !== pw || canvas.height !== ph) {
+            canvas.width = pw;
+            canvas.height = ph;
           }
           const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
           ctx.fillStyle = '#000';
-          ctx.fillRect(0, 0, w, h);
-          const { dx, dy, dw, dh } = fitContain(v.videoWidth, v.videoHeight, w, h);
+          ctx.fillRect(0, 0, pw, ph);
+          const { dx, dy, dw, dh } = fitContain(v.videoWidth, v.videoHeight, pw, ph);
           try {
             ctx.drawImage(v, dx, dy, dw, dh);
           } catch (_) {
